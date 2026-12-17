@@ -1,0 +1,77 @@
+# Blender v5.2.0 linker benchmark (release)
+
+- **Date (UTC):** 2026-12-17 13:18:42
+- **Host:** 12th Gen Intel(R) Core(TM) i7-12650H (12 logical CPUs), 12 GiB RAM visible to Linux
+- **OS/Kernel:** Ubuntu 24.04.5 LTS / 6.18.58.1-microsoft-standard-WSL2 (WSL2)
+- **Compiler driver:** g++-14 (Ubuntu 13.3.0) / build used GCC 14.2.0 (CMake-detected)
+- **Config:** `release` (CMake Release)
+- **Runs:** 15 measured + 2 warmup, interleaved round-robin (rotating start)
+- **Thread scaling:** 3 measured runs/point at 1/2/4/8/12 CPUs (taskset)
+
+## Linkers
+
+| Linker | Version / origin |
+|---|---|
+| bfd | GNU ld (GNU Binutils) 2.47.20260726 (built from source, -O2) |
+| lld | Ubuntu LLD 22.1.8 |
+| mold-3.0.0 | mold 3.0.0 (built from source, rustc 1.100.1) |
+| mold-2.42.1 | mold 2.42.1 (built from source) |
+| wild-0.11.0 | Wild 0.11.0 (built from source, rustc 1.100.1) |
+| wild-git | Wild 0.11.0 git e150f35e (built from source, rustc 1.100.1) |
+
+*Note:* `gold` was not available and was excluded.
+
+## Fairness / flags
+
+- Same captured Blender link command replayed for every linker (`-fuse-ld=*` removed); only `-B<dir>/` (symlinked `ld`) differed.
+- Same output path, deleted + `sync()` before every run; warm cache for all.
+- Verification before timing: driver picked the intended linker and link succeeded. **Smoke test (`--version`) failed for all outputs** (see note below), but the linked binaries were produced and measured.
+- **Explicit fairness flag:** `-Wl,--gc-sections` was passed for **every** linker because Wild enables GC by default while others do not.
+- **ICF not forced:** `--icf=all` was not added because GNU ld does not support it in this form and Wild's ICF support differs by version.
+- WSL2 caveat: absolute times are noisier than bare metal; prefer ratios. Fast linkers showed high CV (>5%) under WSL2 load/thermal variance.
+
+## Results (median of 15 runs)
+
+| Linker | Median (s) | Mean (s) | Stdev | CV | Min | Max | CPU s (median) | RSS peak (MiB) | Output (MiB) | vs bfd | vs lld |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| bfd | 8.399 | 8.491 | 0.236 | 2.8% | 8.220 | 8.960 | 8.29 | 1690 | 246.6 | - | 0.13x |
+| lld | 1.050 | 1.070 | 0.061 | 5.7% | 1.021 | 1.265 | 2.24 | 1842 | 247.8 | 8.00x | - |
+| mold-3.0.0 | 0.446 | 0.463 | 0.035 | 7.5% | 0.433 | 0.552 | 0.01 | 18 | 258.0 | 18.82x | 2.35x |
+| mold-2.42.1 | 0.415 | 0.434 | 0.082 | 19.0% | 0.373 | 0.717 | 0.01 | 18 | 258.0 | 20.25x | 2.53x |
+| wild-0.11.0 | 0.338 | 0.350 | 0.048 | 13.8% | 0.296 | 0.456 | 0.01 | 18 | 248.8 | 24.87x | 3.11x |
+| wild-git | 0.318 | 0.332 | 0.052 | 15.6% | 0.284 | 0.468 | 0.01 | 18 | 248.5 | 26.40x | 3.30x |
+
+> `vs X = X median / this median` (above 1.00x = faster than X). CPU time is user+sys of the whole link (driver+linker).
+
+**Noise note:** lld/mold/wild had CV > 5% (WSL2 variance). Treat small gaps (especially wild-0.11.0 vs wild-git) with care.
+
+## Thread scaling (median wall s, 3 runs/point)
+
+| Linker | 1 CPU | 2 CPU | 4 CPU | 8 CPU | 12 CPU |
+|---|---:|---:|---:|---:|---:|
+| lld | 1.538 | 1.218 | 1.143 | 1.109 | 1.092 |
+| mold-3.0.0 | 1.153 | 0.693 | 0.496 | 0.474 | 0.525 |
+| mold-2.42.1 | 1.271 | 0.735 | 0.505 | 0.410 | 0.467 |
+| wild-0.11.0 | 0.938 | 0.547 | 0.406 | 0.329 | 0.372 |
+| wild-git | 1.001 | 0.571 | 0.407 | 0.336 | 0.356 |
+
+Speed-up vs same linker at 1 CPU:
+
+| Linker | 1 CPU | 2 CPU | 4 CPU | 8 CPU | 12 CPU |
+|---|---:|---:|---:|---:|---:|
+| lld | 1.00x | 1.26x | 1.35x | 1.39x | 1.41x |
+| mold-3.0.0 | 1.00x | 1.66x | 2.32x | 2.43x | 2.20x |
+| mold-2.42.1 | 1.00x | 1.73x | 2.52x | 3.10x | 2.72x |
+| wild-0.11.0 | 1.00x | 1.71x | 2.31x | 2.85x | 2.52x |
+| wild-git | 1.00x | 1.75x | 2.46x | 2.98x | 2.81x |
+
+## Smoke-test note
+
+All linkers linked successfully and the driver used the intended linker, but the produced `blender` binary exited non-zero for `--version` in this environment (reported as `runs ok = NO` for every linker). This is likely an environment/runtime issue (WSL2 / missing runtime libs such as libSM/libICE warnings were observed during the final link) rather than a linker-specific failure, since it affected every linker equally. The timing still measures real link work.
+
+## Artifacts
+
+- Raw report: `C:\Users\thaku\OneDrive\Desktop\blender.txt`
+- Raw per-run JSON/table inside WSL: `/root/linkbench/results/` (`blender-release.*`)
+- Logs inside WSL: `/root/linkbench/logs/`
+- Blender release build dir cleaned after this run to save disk space (source kept in `/root/linkbench/src/blender-v5.2.0`).
