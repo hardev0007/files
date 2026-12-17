@@ -1,0 +1,36 @@
+# QEMU 9.2.0 (x86_64-softmmu) linker benchmark (release)
+
+- Host: 12th Gen Intel(R) Core(TM) i7-12650H (12 logical CPUs), 12 GiB RAM (WSL2)
+- Config: QEMU x86_64-softmmu, default optimize, docs/gtk/sdl/vnc/opengl disabled
+- Runs: 15 measured + 2 warmup, interleaved round-robin; scaling 1/2/4/8/12 CPUs
+
+## Fairness
+- Same captured link command replayed per linker; only `-B<dir>/` differed (symlink `ld -> linker`).
+- `-Wl,--gc-sections` passed to every linker (Wild defaults to GC; others do not).
+- No ICF forced (GNU ld lacks `--icf=all`; Wild ICF support differs).
+- Same output path, deleted+synced between runs; warm cache.
+
+## Verification
+| Linker | driver ok | link rc | size (MiB) | runs ok | version |
+|---|---:|---:|---:|---:|---|
+| bfd | True | 0 | 75.2 | True | GNU ld (GNU Binutils) 2.47.20260726 |
+| lld | False | 0 | 75.2 | True | unknown ([Errno 2] No such file or directory: '/usr/lib/llvm-22/bin/ld') |
+| mold-3.0.0 | False | 0 | 75.2 | True | unknown ([Errno 2] No such file or directory: '/root/linkbench/tools/mold-3.0.0/ |
+| mold-2.42.1 | False | 0 | 75.2 | True | unknown ([Errno 2] No such file or directory: '/root/linkbench/tools/mold-2.42.1 |
+| wild-0.11.0 | False | 0 | 75.2 | True | unknown ([Errno 2] No such file or directory: '/root/linkbench/tools/wild-0.11.0 |
+| wild-git | False | 0 | 75.2 | True | unknown ([Errno 2] No such file or directory: '/root/linkbench/tools/wild-git-e1 |
+
+## Results (median of 15)
+| Linker | Median (s) | Mean (s) | Stdev | CV% | Min | Max | CPU s | RSS MiB | Out MiB | vs bfd | vs lld |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| bfd | 0.664 | 0.668 | 0.014 | 2.1 | 0.644 | 0.700 | 0.66 | 204 | 75.2 | 1.00x | - |
+
+## Thread scaling (median wall s)
+| Linker | 1 CPU | 2 CPU | 4 CPU | 8 CPU | 12 CPU |
+|---|---:|---:|---:|---:|---:|
+| bfd | 0.662 | 0.650 | 0.682 | 0.666 | 0.684 |
+
+## Artifacts
+- Raw: `C:\Users\thaku\OneDrive\Desktop\qemu.txt`
+- WSL JSON: `/root/linkbench/results/qemu.json`
+- QEMU build/source cleaned after run.
